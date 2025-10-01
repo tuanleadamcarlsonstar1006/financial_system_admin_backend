@@ -1,0 +1,380 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Wallet {
+  id           Int     @id @default(autoincrement())
+  user_id      BigInt
+  wallet_index Int     @default(0) // 1-5 never changes once set
+  chain_id     Int     @default(1)
+  xxx         String
+  address      String
+  type         Int     @default(0)
+  trades       Trade[]
+  user         User    @relation(fields: [user_id], references: [id])
+}
+
+model User {
+  id             BigInt   @id
+  full_name      String
+  username       String
+  alias          String   @default("")
+  priority_tip   String   @default("0.1")
+  snipe_slippage Int      @default(-1) // -1 means auto
+  created_at     DateTime @default(now())
+  beta_tester    Boolean  @default(false)
+  alpha_user     Boolean  @default(false)
+  referral_id    String   @unique @default(nanoid(6))
+  referred_by    BigInt   @default(0) // user id
+
+  rev_share_percent_user_invite Int @default(10) // 0 ~ 100
+  rev_share_percent_token_call  Int @default(10) // 0 ~ 100
+
+  blockedBot Boolean @default(false)
+
+  wallets           Wallet[]
+  LimitOrder        LimitOrder[]
+  SnipeOrder        SnipeOrder[]
+  Position          Position[]
+  SellTokenSettings SellTokenSettings[]
+  BuyTokenSettings  BuyTokenSettings[]
+  TransferWallet    TransferWallet[]
+  UserSettings      UserSettings?
+  RevShare          RevShare[]
+  tokenReferrer     TokenReferral[]     @relation("TokenReferrer")
+  tokenReferee      TokenReferral[]     @relation("TokenReferee")
+  UserStatistics    UserStatistics?
+  GroupStatus       GroupStatus[]
+  Group             Group[]
+}
+
+model UserSettings {
+  user_id                 BigInt  @id
+  timezone                Int     @default(0)
+  language                String  @default("english")
+  confirm_mode            Int     @default(1) // 0: instant buy, 1: add confirm btn, 2: two-step confirmation
+  pnl_show_pnl_amount     Boolean @default(true)
+  pnl_show_price_or_mc    String  @default("mc") // price | mc
+  pnl_show_initial_native Boolean @default(true)
+  current_bot             Int     @default(0) // 0~4. 0 being main bot
+  pnl_design              String  @default("looter")
+
+  user User @relation(fields: [user_id], references: [id])
+}
+
+model Position {
+  id            Int     @id @default(autoincrement())
+  user_id       BigInt
+  token_address String
+  chain_id      Int
+  anti_rug      Boolean @default(false)
+  holding_value String  @default("")
+
+  user User @relation(fields: [user_id], references: [id])
+
+  @@unique(name: "user_token_position", [user_id, token_address])
+}
+
+model BetaTester {
+  user_id    BigInt   @id @default(0) // user not used yet
+  username   String
+  full_name  String
+  approved   Boolean  @default(false)
+  created_at DateTime @default(now())
+}
+
+model LimitOrder {
+  id             Int      @id @default(autoincrement())
+  user_id        BigInt
+  wallet_indexes String   @default("1")
+  token_address  String
+  chain_id       Int
+  amount_in      String // wei - amount to use
+  amount_out     String   @default("") // amount to gain
+  status         String // draft | pending | fulfilled | cancelled
+  error          String   @default("")
+  is_sell        Boolean  @default(false) // true = sell, false = buy
+  expires_at     DateTime @default(dbgenerated("NOW() + interval '2000000 min'")) // seconds
+  created_at     DateTime @default(dbgenerated("NOW()"))
+
+  user User @relation(fields: [user_id], references: [id])
+}
+
+model SnipeOrder {
+  id                          Int      @id @default(autoincrement())
+  user_id                     BigInt
+  wallet_indexes              String // wallet indexes joined with ,
+  token_address               String
+  chain_id                    Int
+  amount_in                   String // native amount in
+  max_marketcap               String   @default("") // max mcap
+  status                      String // draft | pending | fulfilled | cancelled | failed | partial | setting? defeault values setting for snipes
+  error                       String   @default("")
+  priority_tip                String
+  first_bundle_or_fail        Boolean  @default(false)
+  auto_sell_price_percentage  Int      @default(0) // auto sell price percentage 100%
+  auto_sell_amount_percentage Int      @default(100) // auto sell percentage 100%
+  min_liquidity_usd_amount    String   @default("0")
+  max_tax                     Int      @default(99)
+  created_at                  DateTime @default(dbgenerated("NOW()"))
+
+  user User @relation(fields: [user_id], references: [id])
+}
+
+model Trade {
+  id             Int      @id @default(autoincrement())
+  user_id        BigInt
+  wallet_id      Int
+  wallet_address String
+  tx_hash        String
+  gas_cost       String
+  token_address  String
+  chain_id       Int
+  native_amount  String
+  token_amount   String
+  type           String // buy | sell
+  order_type     String // snipe | limit_order | manual_buy | manual_sell | anti_rug
+  order_id       Int
+  fee_amount     String   @default("") // fee contribution in wei
+  created_at     DateTime @default(now())
+
+  wallet   Wallet?    @relation(fields: [wallet_id], references: [id])
+  RevShare RevShare[]
+}
+
+model SellTokenSettings {
+  id                    Int    @id @default(autoincrement())
+  chain_id              Int
+  user_id               BigInt
+  current_token_address String @default("")
+  wallet_indexes        String // wallet indexes joined with ,
+  percentage            Int    @default(100) // sell percentage
+  priority_gas          String @default("0") // 0 means - eth/1gwei, avax/1navax, sol/auto
+  slippage              Int    @default(20) // 0 means auto
+  tx_mode               Int    @default(0) // 0: private, 1: private + public broadcast
+  tx_deadline           Int    @default(10000) // ms. needed only for solana
+
+  user User @relation(fields: [user_id], references: [id])
+
+  @@unique(name: "user_sell_settings", [user_id, chain_id])
+}
+
+model BuyTokenSettings {
+  id                    Int    @id @default(autoincrement())
+  chain_id              Int
+  user_id               BigInt
+  current_token_address String @default("")
+  wallet_indexes        String // wallet indexes joined with ,
+  native_amount         String // buy native amount
+  priority_gas          String @default("0") // 0 means - eth/1gwei, avax/1navax, sol/auto
+  // Can set priority gas to string for SOL - low/auto/high
+  slippage              Int    @default(20) // 0 means auto
+  tx_mode               Int    @default(0) // 0: private, 1: private + public broadcast
+  tx_deadline           Int    @default(10000) // ms. needed only for solana
+
+  user User @relation(fields: [user_id], references: [id])
+
+  @@unique(name: "user_buy_settings", [user_id, chain_id])
+}
+
+// blacklist protected wallets
+model TransferWallet {
+  id            Int      @id @default(autoincrement())
+  user_id       BigInt
+  wallet_index  Int
+  chain_id      Int
+token_address String
+  address       String
+  xxx          String
+  status        String   @default("active") // active | inactive
+  created_at    DateTime @default(dbgenerated("NOW()"))
+
+  user User @relation(fields: [user_id], references: [id])
+}
+
+model AnnounceMessage {
+  id             Int      @id @default(autoincrement())
+  message        String
+  announced      Boolean  @default(false) // false : not announced | true : announced
+  target_user_id BigInt   @default(0) // 0: announce to all | to specific user
+  created_at     DateTime @default(dbgenerated("NOW()"))
+}
+
+model AccessCode {
+  id         Int      @id @default(autoincrement())
+  user_id    BigInt
+  code       String
+  used       Boolean  @default(false) // false : not used | true : used
+  created_at DateTime @default(dbgenerated("NOW()"))
+}
+
+model TokenReferral {
+  id               Int      @id @default(autoincrement())
+  user_id          BigInt
+  referrer_user_id BigInt
+  token_address    String
+  chain_id         Int
+  created_at       DateTime @default(now())
+
+  user     User @relation("TokenReferee", fields: [user_id], references: [id])
+  referrer User @relation("TokenReferrer", fields: [referrer_user_id], references: [id])
+}
+
+model RevShare {
+  id                   Int    @id @default(autoincrement())
+  user_id              BigInt
+  trade_id             Int
+  rev_share_type       String // user_invite | token_call | user_invite_second_level
+  rev_share_percentage Int // 0 ~ 100
+
+  User  User  @relation(fields: [user_id], references: [id])
+  Trade Trade @relation(fields: [trade_id], references: [id])
+}
+
+model RevShareClaimHistory {
+  id         Int      @id @default(autoincrement())
+  user_id    BigInt
+  chain_id   Int
+  amount     String
+  tx_hash    String
+  created_at DateTime @default(now())
+}
+
+model UserStatistics {
+  user_id                  BigInt @id
+  trading_point            BigInt @default(0) // Multipled by 10^10
+  today_trading_point_gain BigInt @default(0)
+
+  daily_trade_count      Int    @default(0)
+  daily_trade_volume_usd String @default("0") // Multipled by 10^3, eg 6186867 means 6186.867 USD
+  daily_trade_profit_usd String @default("0")
+  total_trade_count      Int    @default(0)
+  total_trade_volume_usd String @default("0") // same as daily
+
+  total_manual_order Int    @default(0)
+  total_limit_order  Int    @default(0)
+  total_snipe_order  Int    @default(0)
+  total_profit       String @default("0") // usd value, same format as daily
+  total_loss         String @default("0")
+  total_invite       Int    @default(0)
+
+  completed_daily_challenges Int[]
+  last_trade_time            DateTime @default(now())
+
+  user User @relation(fields: [user_id], references: [id])
+}
+
+model DailyChallenges {
+  datetime   DateTime @id
+  challenge1 Int
+  challenge2 Int
+}
+
+model PresaleWhitelist {
+  user_id BigInt @id
+  address String @default("")
+  round   Int    @default(2)
+}
+
+model BotLoad {
+  botId Int @id
+  load  Int
+}
+
+model BotLoadHistory {
+  id        Int      @id @default(autoincrement())
+  botId     Int
+  load      Int
+  timestamp DateTime @default(now())
+}
+
+model Ambassadors {
+  user_id   BigInt @id @unique
+  rev_bonus Int    @default(0)
+}
+
+model RevenueShare {
+  epochId  Int      @id @unique
+  datetime DateTime
+}
+
+model TokenHoldingHistory {
+  address    String @id @unique
+  prev_epoch Int
+}
+
+model RevenueClaimHistory {
+  id       Int      @id @unique @default(autoincrement())
+  address  String
+  datetime DateTime
+  amount   String // ETH amount
+  status   String // success | failure | claiming
+  link     String
+}
+
+model RewardData {
+  id           Int    @id @default(autoincrement())
+  address      String
+  epoch        Int
+  epoch_reward String // ETH amount
+
+  @@unique(name: "address_reward_per_epoch", [address, epoch])
+}
+
+model UserAction {
+  id            Int      @id @default(autoincrement())
+  user_id       BigInt
+  name          String   @default("")
+  bot_index     Int
+  bot_user_name String
+  action        String // message, button, reply
+  description   String
+  timestamp     DateTime @default(now())
+}
+
+model LastScanTime {
+  user_id   BigInt   @id @unique
+  timestamp DateTime @default(now())
+}
+
+model Group {
+  id          Int           @id @default(autoincrement())
+  group_name  String
+  invite_code String        @unique @default(nanoid(6))
+  group_owner BigInt         @default(5526637581)
+  GroupStatus GroupStatus[]
+  created_at  DateTime      @default(now())
+  user  User  @relation(fields: [group_owner], references: [id], onDelete: SetDefault)
+}
+
+model GroupStatus {
+  group_id Int // Foreign key to Group id
+  user_id  BigInt // Foreign key to User id
+  use_pnl  Boolean
+  approved Boolean
+
+  // Relationships
+  group Group @relation(fields: [group_id], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@id([group_id, user_id]) // Composite primary key
+  @@unique([group_id, user_id])
+}
+
+model Impersonations {
+  id         Int      @id @default(autoincrement())
+  user_id    BigInt
+  dest_id    BigInt
+  created_at DateTime @default(now())
+}
+
+model AGWLink {
+  user_id     BigInt   @id
+  agw_address String
+  created_at  DateTime @default(now())
+}

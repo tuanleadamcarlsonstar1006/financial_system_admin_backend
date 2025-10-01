@@ -1,0 +1,46 @@
+{
+  "name": "backend",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "engines": {
+    "node": "18.15.0"
+  },
+  "scripts": {
+    "build": "rm -rf dist/ && tsc",
+    "postbuild": "copyfiles -a 'public/**/*' dist",
+    "start": "node dist/index.js",
+    "dev": "nodemon src/index.ts",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "@types/cors": "^2.8.14",
+    "@types/express": "^4.17.21",
+    "@types/node": "^20.16.3",
+    "@types/qrcode": "^1.5.2",
+    "copyfiles": "^2.4.1",
+    "esbuild-register": "^3.5.0",
+    "nodemon": "^3.0.1",
+    "prisma": "^5.3.1",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.5.4"
+  },
+  "dependencies": {
+    "@prisma/client": "^5.3.1",
+    "axios": "^1.7.7",
+    "canvas": "^2.11.2",
+    "cors": "^2.8.5",
+    "date-fns": "^4.1.0",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "express-validator": "^7.2.0",
+    "google-auth-library": "^9.14.0",
+    "node-font2base64": "^0.9.2",
+    "node-html-to-image": "^5.0.0",
+    "prisma-redis-middleware": "^4.8.0",
+    "qrcode": "^1.5.3"
+  }
+}
